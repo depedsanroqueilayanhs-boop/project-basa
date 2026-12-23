@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "project-basa-offline-v3";
+const CACHE_NAME = "project-basa-offline-v4";
 
 const APP_FILES = [
   "./",
@@ -9,9 +9,8 @@ const APP_FILES = [
   "./PROJECT_BASA_KOMPETENSI_G9_TERM2_FOLDER_SIBLING_PREVIEW.html",
   "./PROJECT_BASA_TERM3_GRADE9_FOLDER_ONLY_ADD.html"
 ];
-];
 
-// Install: save the portal files for offline use
+// INSTALL: Cache all required files for offline use
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
@@ -20,7 +19,7 @@ self.addEventListener("install", (event) => {
   );
 });
 
-// Activate: remove older PROJECT BASA caches
+// ACTIVATE: Remove old PROJECT BASA caches
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
@@ -36,7 +35,7 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Fetch: load saved files when offline
+// FETCH: Network first, cache fallback for offline use
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
@@ -49,23 +48,42 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith(
-    caches.match(request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
+    fetch(request)
+      .then((response) => {
+        if (response && response.status === 200) {
+          const responseCopy = response.clone();
 
-      return fetch(request).catch(() => {
-        if (request.mode === "navigate") {
-          return caches.match("./index.html");
+          caches.open(CACHE_NAME).then((cache) => {
+            cache.put(request, responseCopy);
+          });
         }
 
-        return new Response("Hindi available offline.", {
-          status: 503,
-          headers: {
-            "Content-Type": "text/plain; charset=utf-8"
+        return response;
+      })
+      .catch(() =>
+        caches.match(request).then((cachedResponse) => {
+          if (cachedResponse) {
+            return cachedResponse;
           }
-        });
-      });
-    })
+
+          if (request.mode === "navigate") {
+            return caches.match("./index.html");
+          }
+
+          return new Response("Hindi available offline.", {
+            status: 503,
+            headers: {
+              "Content-Type": "text/plain; charset=utf-8"
+            }
+          });
+        })
+      )
   );
+});
+
+// CHECK FOR SERVICE WORKER UPDATE
+self.addEventListener("message", (event) => {
+  if (event.data === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
